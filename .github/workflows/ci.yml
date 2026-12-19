@@ -1,0 +1,80 @@
+name: Pulse Board Exact 3 CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  EXACT3_REF: 5aa95980b8d2ae52ef681ae4ef9f44e1289cffa4
+
+jobs:
+  exact3-web-and-ota:
+    name: Pulse Board Exact 3 (Check, Test, Verify, Web, OTA)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.4.5"
+      - name: Cache Exact 3 CLI & Cargo registry
+        id: cache-exact
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/exact
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: exact3-cli-linux-${{ env.EXACT3_REF }}
+          restore-keys: |
+            exact3-cli-linux-
+      - name: Build Exact 3 CLI (on cache miss)
+        if: steps.cache-exact.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          git clone --depth 1 https://github.com/expo/exact.git /tmp/exact3-sdk
+          cd /tmp/exact3-sdk
+          t0=$(date +%s)
+          cargo install --locked --path cli
+          t1=$(date +%s)
+          echo "- Exact 3 CLI compile: $((t1 - t0))s" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check, Test, Verify, Build Web & OTA
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:$PATH"
+          cd app
+          t_check0=$(date +%s%3N)
+          for h in web ios macos android linux; do exact check "$h" --strict; done
+          t_check1=$(date +%s%3N)
+
+          t_test0=$(date +%s%3N)
+          exact test
+          t_test1=$(date +%s%3N)
+
+          t_ver0=$(date +%s%3N)
+          exact verify
+          t_ver1=$(date +%s%3N)
+
+          t_web0=$(date +%s%3N)
+          rm -rf .exact/build/web
+          exact build web --release --profile direct
+          t_web1=$(date +%s%3N)
+
+          t_ota0=$(date +%s%3N)
+          bun ../scripts/exact3-ota.mjs --app . --target ios-arm64
+          t_ota1=$(date +%s%3N)
+
+          {
+            echo "### Pulse Board (Exact 3) Linux CI Timings"
+            echo "- Check (5 hosts): $((t_check1 - t_check0)) ms"
+            echo "- Test: $((t_test1 - t_test0)) ms"
+            echo "- Verify: $((t_ver1 - t_ver0)) ms"
+            echo "- Web build (release): $((t_web1 - t_web0)) ms"
+            echo "- Signed OTA check+stage: $((t_ota1 - t_ota0)) ms"
+          } >> "$GITHUB_STEP_SUMMARY"

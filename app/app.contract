@@ -1,0 +1,167 @@
+// Pulse Board — Exact 3 edition (identical feature set to pulse-board-exact2)
+type TaskItem = {
+  id: string,
+  title: string,
+  status: string,
+  priority: string,
+}
+
+type SurfaceInfo = {
+  platform: string,
+}
+
+fn nextStatus(s: string) -> string = (s == "open" ? "blocked" : s == "blocked" ? "done" : "open")
+
+routes nav:
+  board "/" render=build
+  incidents "/incidents" render=build
+  settings "/settings" render=build
+  notfound render=build
+
+component PulseBoard:
+  resource surface = exactPage() as shape SurfaceInfo
+
+  state filter = "all"
+  state newTitle = ""
+  state errorText = ""
+  state compact = false persist
+  state autoSync = true persist
+  state createdCount = 0 persist
+  state t1Status = "open" persist
+  state t2Status = "blocked" persist
+  state t3Status = "done" persist
+  state t4Title = "" persist
+  state t4Status = "open" persist
+  state incidentAck = false persist
+
+  derive routeName = top(nav).name
+  derive allTasks = t4Title != "" ? [
+    TaskItem(id="PB-101", title="Migrate CI from Hermes to ibex3", status=t1Status, priority="P0"),
+    TaskItem(id="PB-102", title="Cache iOS simulator host pack", status=t2Status, priority="P1"),
+    TaskItem(id="PB-103", title="Verify Ed25519 OTA signing", status=t3Status, priority="P1"),
+    TaskItem(id="PB-104", title=t4Title, status=t4Status, priority="P2")
+  ] : [
+    TaskItem(id="PB-101", title="Migrate CI from Hermes to ibex3", status=t1Status, priority="P0"),
+    TaskItem(id="PB-102", title="Cache iOS simulator host pack", status=t2Status, priority="P1"),
+    TaskItem(id="PB-103", title="Verify Ed25519 OTA signing", status=t3Status, priority="P1")
+  ]
+  derive visibleTasks = filter == "all" ? allTasks : allTasks.filter(item => item.status == filter)
+  derive openCount = allTasks.filter(item => item.status == "open").length
+  derive doneCount = allTasks.filter(item => item.status == "done").length
+
+  action goBoard:
+    nav = go(nav, path("board"))
+
+  action goIncidents:
+    nav = push(nav, path("incidents"))
+
+  action goSettings:
+    nav = push(nav, path("settings"))
+
+  action goBack:
+    nav = back(nav)
+
+  action setFilter(next: string):
+    filter = next
+
+  action editNewTitle(v: string):
+    newTitle = v
+    errorText = ""
+
+  action addTask:
+    if newTitle.trim() == "":
+      errorText = "Task title is required."
+    else:
+      t4Title = newTitle.trim()
+      t4Status = "open"
+      createdCount = createdCount + 1
+      newTitle = ""
+      errorText = ""
+
+  action cycleTask(id: string):
+    if id == "PB-101":
+      t1Status = nextStatus(t1Status)
+    elif id == "PB-102":
+      t2Status = nextStatus(t2Status)
+    elif id == "PB-103":
+      t3Status = nextStatus(t3Status)
+    elif id == "PB-104":
+      t4Status = nextStatus(t4Status)
+
+  action toggleCompact:
+    compact = !compact
+
+  action toggleAutoSync:
+    autoSync = !autoSync
+
+  action ackIncident:
+    incidentAck = !incidentAck
+
+  view:
+    main testId="root":
+      column max-width="54rem" margin-left="auto" margin-right="auto" padding=20 gap=16:
+        row justify-content="space-between" align-items="center" gap=12 padding-bottom=12 border-bottom="1px solid -exact-separator":
+          row align-items="center" gap=10:
+            button "Pulse Board" press=goBoard padding-top=8 padding-bottom=8 padding-left=14 padding-right=14 border-radius=10 font-weight=700 testId="nav-board"
+            text `Exact 3 · ${surface.platform}` font-size=12 color="-exact-secondary-label" testId="engine-badge"
+          row gap=8:
+            button "Incidents" press=goIncidents padding-top=7 padding-bottom=7 padding-left=12 padding-right=12 border-radius=8 testId="nav-incidents"
+            button "Settings" press=goSettings padding-top=7 padding-bottom=7 padding-left=12 padding-right=12 border-radius=8 testId="nav-settings"
+
+        if routeName == "incidents":
+          column gap=14 testId="screen-incidents":
+            row justify-content="space-between" align-items="center":
+              h1 "Active Incidents" font-size=24 font-weight=700
+              button "Back" press=goBack padding-top=6 padding-bottom=6 padding-left=12 padding-right=12 border-radius=8 testId="btn-back"
+            column background-color="-exact-secondary-grouped-background" border="1px solid -exact-separator" border-radius=14 padding=16 gap=8:
+              text "INC-402 · Android CI Cache Miss" font-size=16 font-weight=700
+              text (incidentAck ? "Status: Acknowledged by on-call" : "Status: Investigating cold Cargo rebuild") font-size=13 color="-exact-secondary-label" testId="incident-status"
+              button (incidentAck ? "Reopen Incident" : "Acknowledge") press=ackIncident padding-top=8 padding-bottom=8 padding-left=14 padding-right=14 border-radius=8 testId="btn-ack"
+
+        elif routeName == "settings":
+          column gap=14 testId="screen-settings":
+            row justify-content="space-between" align-items="center":
+              h1 "Board Preferences" font-size=24 font-weight=700
+              button "Back" press=goBack padding-top=6 padding-bottom=6 padding-left=12 padding-right=12 border-radius=8 testId="btn-back"
+            column background-color="-exact-secondary-grouped-background" border="1px solid -exact-separator" border-radius=14 padding=16 gap=12:
+              row justify-content="space-between" align-items="center":
+                column gap=2:
+                  text "Compact Density" font-size=15 font-weight=600
+                  text (compact ? "Compact rows" : "Comfortable rows") font-size=13 color="-exact-secondary-label" testId="compact-value"
+                button "Toggle Compact" press=toggleCompact padding-top=8 padding-bottom=8 padding-left=14 padding-right=14 border-radius=8 testId="btn-compact"
+              row justify-content="space-between" align-items="center":
+                column gap=2:
+                  text "Auto Refresh" font-size=15 font-weight=600
+                  text (autoSync ? "On" : "Off") font-size=13 color="-exact-secondary-label" testId="sync-value"
+                button "Toggle Refresh" press=toggleAutoSync padding-top=8 padding-bottom=8 padding-left=14 padding-right=14 border-radius=8 testId="btn-sync"
+
+        elif routeName == "notfound":
+          column gap=12 background-color="-exact-secondary-grouped-background" border="1px solid -exact-separator" border-radius=14 padding=20 testId="screen-notfound":
+            h1 "Route not found" font-size=22 font-weight=700
+            button "Return to Board" press=goBoard padding-top=8 padding-bottom=8 padding-left=14 padding-right=14 border-radius=8 testId="btn-return-board"
+
+        else:
+          column gap=16 testId="screen-board":
+            row justify-content="space-between" align-items="center":
+              h1 "Sprint Board" font-size=26 font-weight=800 testId="board-title"
+              text `Open: ${openCount} · Done: ${doneCount}` font-size=13 color="-exact-secondary-label" testId="board-counts"
+
+            row gap=8:
+              button "All" press=setFilter("all") padding-top=7 padding-bottom=7 padding-left=12 padding-right=12 border-radius=8 testId="filter-all"
+              button "Open" press=setFilter("open") padding-top=7 padding-bottom=7 padding-left=12 padding-right=12 border-radius=8 testId="filter-open"
+              button "Blocked" press=setFilter("blocked") padding-top=7 padding-bottom=7 padding-left=12 padding-right=12 border-radius=8 testId="filter-blocked"
+              button "Done" press=setFilter("done") padding-top=7 padding-bottom=7 padding-left=12 padding-right=12 border-radius=8 testId="filter-done"
+
+            column background-color="-exact-secondary-grouped-background" border="1px solid -exact-separator" border-radius=14 padding=14 gap=10:
+              row gap=8 align-items="center":
+                input value=newTitle input=editNewTitle aria-label="New task title" placeholder="Add a sprint task..." flex=1 min-width=0 testId="new-task-input"
+                button "Add Task" press=addTask padding-top=8 padding-bottom=8 padding-left=14 padding-right=14 border-radius=8 testId="btn-add-task"
+              if errorText != "":
+                text errorText font-size=13 color="-exact-system-red" testId="task-error"
+
+            for item in visibleTasks key=item.id:
+              row justify-content="space-between" align-items="center" background-color="-exact-secondary-grouped-background" border="1px solid -exact-separator" border-radius=12 padding=(compact ? 10 : 14) gap=12:
+                column gap=4:
+                  text `${item.id} · ${item.title}` font-size=15 font-weight=600
+                  text `${item.priority} · ${item.status}` font-size=12 color="-exact-secondary-label" testId=`status-${item.id}`
+                button "Cycle" press=cycleTask(item.id) padding-top=6 padding-bottom=6 padding-left=12 padding-right=12 border-radius=8 testId=`cycle-${item.id}`

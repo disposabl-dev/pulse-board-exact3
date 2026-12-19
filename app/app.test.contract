@@ -1,0 +1,22 @@
+test "Board displays initial tasks, cycles status, and adds task":
+  expect text "board-title" == "Sprint Board"
+  expect text "board-counts" == "Open: 1 · Done: 1"
+  tap "cycle-PB-101"
+  expect text "status-PB-101" == "P0 · blocked"
+  tap "btn-add-task"
+  expect text "task-error" == "Task title is required."
+  type "new-task-input" "Ship Exact 3 games"
+  tap "btn-add-task"
+  expect tree has "status-PB-104"
+
+test "Incidents and Settings routes persist toggles":
+  tap "nav-incidents"
+  expect text "incident-status" == "Status: Investigating cold Cargo rebuild"
+  tap "btn-ack"
+  expect text "incident-status" == "Status: Acknowledged by on-call"
+  tap "nav-settings"
+  tap "btn-compact"
+  expect text "compact-value" == "Compact rows"
+  reload
+  tap "nav-settings"
+  expect text "compact-value" == "Compact rows"
